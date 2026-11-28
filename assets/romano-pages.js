@@ -72,7 +72,14 @@
       if (type === 't') return escapeText(value);
       return escapeJSON(type === 'q' ? JSON.stringify(value) : type === 'm' ? {...map.osnova, ...value} : value);
     });
-    return renderMenu(html, snapshot);
+    const rendered = await renderMenu(html, snapshot);
+    const accountUrl = escapeText(new URL('prijava.html', root).href);
+    const accountLink = '<a class="portal-drawer-link" href="' + accountUrl + '">' +
+      '<span class="menu-ico" aria-hidden="true">◎</span>' +
+      '<span>Moj račun / Prijavi se</span><span class="menu-next" aria-hidden="true">›</span></a>';
+    return rendered.replace(menuContainers, (menu, open) =>
+      open.includes('portal-drawer-links') ? menu.replace('</a>', '</a>' + accountLink) : menu
+    );
   }
 
   async function expand(source) {
