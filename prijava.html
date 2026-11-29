@@ -53,6 +53,14 @@ const $=id=>document.getElementById(id);
 let client, mode='login', user=null, busy=false, passwordFlow=false;
 const initialHash=new URLSearchParams(location.hash.slice(1));
 const initialQuery=new URLSearchParams(location.search);
+function continueVipCheckout() {
+ if (!user || passwordFlow || mode === 'password' || initialQuery.get('vip') !== 'checkout') return;
+ const returnPage = new URL('hadisja.html', location.href);
+ returnPage.searchParams.set('vip', 'checkout');
+ returnPage.hash = 'hadis';
+ location.replace(returnPage.href);
+}
+
 const callbackType=initialHash.get('type');
 passwordFlow=['recovery','invite'].includes(callbackType);
 function message(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);$('status').hidden=!text;}
@@ -102,6 +110,7 @@ $('auth-form').onsubmit=event=>{event.preventDefault();if(!$('auth-form').report
   passwordFlow=false;mode='login';message('Lozinka je sačuvana.');
  }
  $('password').value='';$('password-again').value='';
+ continueVipCheckout();
  });};
 $('resend').onclick=()=>{if(!validEmail())return;run(async()=>{const {error}=await client.auth.resend({type:'signup',email:email(),options:{emailRedirectTo:CALLBACK}});if(error)throw error;message('Ako račun čeka potvrdu, poslan je novi e-mail. Provjeri i Spam.');});};
 $('logout').onclick=()=>run(async()=>{const {error}=await client.auth.signOut();if(error)throw error;user=null;passwordFlow=false;mode='login';message('Odjavljen/a si.');});
@@ -125,6 +134,7 @@ async function init(){
  if(callbackError){passwordFlow=false;mode='login';message('Link nije važeći ili je istekao. Zatraži novi link.',true);}
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
  render();
+ if (!callbackError) continueVipCheckout();
  }catch(e){passwordFlow=false;mode='login';render();message(errorMessage(e),true);}
 }
 init();
