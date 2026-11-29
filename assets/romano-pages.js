@@ -34,7 +34,8 @@
 
       return html.replace(menuContainers, (_, open, close) => {
         const portal = open.includes('portal-drawer-links');
-        const links = stavke.map(({label, icon, appHref, webHref}) => {
+        const menuItems = portal ? stavke.filter(item => item.webHref !== 'prijava.html') : stavke;
+        const links = menuItems.map(({label, icon, appHref, webHref}) => {
           const href = portal ? webHref : appHref;
           const hrefValue = href.startsWith('#') ? href : new URL(href, root).href;
           const route = !portal && href.startsWith('#') ? href.slice(1) : '';
@@ -76,7 +77,7 @@
     const accountUrl = escapeText(new URL('prijava.html', root).href);
     const accountLink = '<a class="portal-drawer-link" href="' + accountUrl + '">' +
       '<span class="menu-ico" aria-hidden="true">◎</span>' +
-      '<span>Moj račun / Prijavi se</span><span class="menu-next" aria-hidden="true">›</span></a>';
+      '<span>Priavin tu / Prijavi se</span><span class="menu-next" aria-hidden="true">›</span></a>';
     return rendered.replace(menuContainers, (menu, open) =>
       open.includes('portal-drawer-links') ? menu.replace('</a>', '</a>' + accountLink) : menu
     );
