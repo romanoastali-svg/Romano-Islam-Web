@@ -56,6 +56,119 @@
     }
   }
 
+function riMountMenuAccount(accountUrl) {
+  const menuSelector = '.design-menu.ri-menu-items, .portal-drawer-links';
+  const entries = [];
+  const expected = new URL(accountUrl);
+  for (const menu of document.querySelectorAll(menuSelector)) {
+    const portal = menu.classList.contains('portal-drawer-links');
+    let link = [...menu.querySelectorAll('a[href]')].find(anchor => {
+      const href = new URL(anchor.href);
+      return href.origin === expected.origin && href.pathname === expected.pathname;
+    });
+
+    if (!link) {
+      link = document.createElement('a');
+      link.className = portal ? 'portal-drawer-link' : 'ri-menu-link';
+      link.href = accountUrl;
+      menu.append(link);
+    }
+    const label = document.createElement('span');
+    label.textContent = 'Priavin tu / Prijavi se';
+    link.replaceChildren(label);
+
+    const card = document.createElement('section');
+    card.setAttribute('aria-label', 'Moj račun');
+    card.style.cssText = 'padding:10px 12px;color:inherit;overflow-wrap:anywhere';
+    const summary = document.createElement('strong');
+    summary.textContent = 'Prijavljen/a si';
+    const identity = document.createElement('div');
+    identity.style.margin = '3px 0 7px';
+    const logOut = document.createElement('button');
+    logOut.type = 'button';
+    logOut.textContent = 'Izloguj se';
+    logOut.style.cssText = 'font:inherit;padding:6px 10px;min-height:40px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;cursor:pointer';
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    card.append(summary, identity, logOut, status);
+    entries.push({ link, card, identity, logOut, status });
+  }
+  if (!entries.length) return;
+
+  function render(user) {
+    for (const { link, card, identity, status } of entries) {
+      status.textContent = '';
+      if (user?.email) {
+        const name = user.user_metadata?.full_name || user.user_metadata?.name;
+        const address = document.createElement('div');
+        address.textContent = user.email;
+        identity.replaceChildren();
+        if (typeof name === 'string' && name.trim() && name.trim() !== user.email) {
+          const nameLabel = document.createElement('div');
+          nameLabel.textContent = name.trim();
+          identity.append(nameLabel);
+        }
+        identity.append(address);
+        if (link.isConnected) link.replaceWith(card);
+      } else if (card.isConnected) {
+        identity.replaceChildren();
+        card.replaceWith(link);
+      }
+    }
+  }
+
+  async function start() {
+    if (!window.supabase?.createClient) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+    }
+    const client = window.supabase.createClient(
+      'https://tvrssnhqmcthptusyynk.supabase.co',
+      'sb_publishable_Z7qgxUiOmOzWMOltfs86EQ_YmHPmGBt',
+      { auth: { detectSessionInUrl: false } }
+    );
+
+    client.auth.onAuthStateChange((_event, session) => render(session?.user));
+    const refresh = async () => {
+      const { data, error } = await client.auth.getSession();
+      if (!error) render(data.session?.user);
+    };
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) void refresh().catch(() => {});
+    });
+
+    for (const { logOut } of entries) {
+      logOut.addEventListener('click', async () => {
+        for (const entry of entries) entry.logOut.disabled = true;
+        try {
+          const { error } = await client.auth.signOut({ scope: 'local' });
+          if (error) throw error;
+          render(null);
+        } catch {
+          for (const entry of entries) entry.status.textContent = 'Odjava nije uspjela. Pokušaj ponovo.';
+        } finally {
+          for (const entry of entries) entry.logOut.disabled = false;
+        }
+      });
+    }
+    await refresh();
+  }
+
+  void start().catch(() => {});
+}
+
+  function withMenuAccount(markup) {
+    const accountUrl = JSON.stringify(new URL('prijava.html', root).href).replace(/</g, '\\u003c');
+    const setup = '<script id="ri-menu-account">(' + riMountMenuAccount.toString() + ')(' + accountUrl + ');<\/script>';
+    const closingBody = markup.toLowerCase().lastIndexOf('</body>');
+    return closingBody >= 0 ? markup.slice(0, closingBody) + setup + markup.slice(closingBody) : markup + setup;
+  }
+
   async function render(page) {
     const snapshot = await RomanoData.catalog();
     const available = new Map(snapshot.data.books.filter(entry => entry.kind === 'page-content')
@@ -78,9 +191,9 @@
     const accountLink = '<a class="portal-drawer-link" href="' + accountUrl + '">' +
       '<span class="menu-ico" aria-hidden="true">◎</span>' +
       '<span>Priavin tu / Prijavi se</span><span class="menu-next" aria-hidden="true">›</span></a>';
-    return rendered.replace(menuContainers, (menu, open) =>
+    return withMenuAccount(rendered.replace(menuContainers, (menu, open) =>
       open.includes('portal-drawer-links') ? menu.replace('</a>', '</a>' + accountLink) : menu
-    );
+    ));
   }
 
   async function expand(source) {
