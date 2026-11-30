@@ -147,7 +147,7 @@
 </main>
 <script>
 'use strict';
-const hub = 'https://app.romano-islam.de/data/hadisja/enciklopedia-bs-v1.45.0.json';
+const hub = 'https://app.romano-islam.de/data/hadisja/enciklopedia-bs.json';
 const search = document.querySelector('#enc-search');
 const choices = document.querySelector('#enc-results');
 const number = document.querySelector('#enc-number');
@@ -254,7 +254,7 @@ function filter() {
 
 async function load() {
   try {
-    const data = await window.RomanoData.externalJSON(hub);
+    const { datasets: data } = await window.RomanoData.externalJSON(hub);
     if (!Array.isArray(data.entries) || !data.entries.length || !Array.isArray(data.categories))
       throw new Error('Nedostaju zapisi ili teme.');
     for (const category of data.categories) {
