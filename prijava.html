@@ -49,11 +49,22 @@
 const URL_API='https://tvrssnhqmcthptusyynk.supabase.co';
 const PUBLIC_KEY='sb_publishable_Z7qgxUiOmOzWMOltfs86EQ_YmHPmGBt';
 const CALLBACK='https://www.romano-islam.de/prijava.html';
+function signupCallback() {
+ const url = new URL(CALLBACK);
+ if (initialQuery.get('egani') === 'checkout') url.searchParams.set('egani', 'checkout');
+ return url.href;
+}
 const $=id=>document.getElementById(id);
 let client, mode='login', user=null, busy=false, passwordFlow=false;
 const initialHash=new URLSearchParams(location.hash.slice(1));
 const initialQuery=new URLSearchParams(location.search);
 function continueVipCheckout() {
+  if (user && !user.is_anonymous && !passwordFlow && mode !== 'password' && new URLSearchParams(location.search).get('egani') === 'checkout') {
+    const returnPage = new URL('taberi/tabarija.html', location.href);
+    returnPage.search = new URLSearchParams({section: 'historia', book: 'el-egani-tom-1', page: '21', egani_checkout: '1'});
+    location.replace(returnPage.href);
+    return;
+  }
  if (!user || passwordFlow || mode === 'password' || initialQuery.get('vip') !== 'checkout') return;
  const returnPage = new URL('hadisja.html', location.href);
  returnPage.searchParams.set('vip', 'checkout');
@@ -99,7 +110,7 @@ $('auth-form').onsubmit=event=>{event.preventDefault();if(!$('auth-form').report
  if(mode==='login'){
   const {data,error}=await client.auth.signInWithPassword({email:email(),password});if(error)throw error;user=data.user;passwordFlow=false;message('Uspješno si prijavljen/a.');
  }else if(mode==='signup'){
-  const {data,error}=await client.auth.signUp({email:email(),password,options:{emailRedirectTo:CALLBACK}});if(error)throw error;
+  const {data,error}=await client.auth.signUp({email:email(),password,options:{emailRedirectTo:signupCallback()}});if(error)throw error;
   if(data.session){user=data.user;message('Račun je napravljen i prijava je uspjela.');}else message('Provjeri e-mail i potvrdi adresu. Ako već imaš račun, prijavi se ili zatraži novu lozinku. Provjeri i Spam.');
  }else if(mode==='reset'){
   const {error}=await client.auth.resetPasswordForEmail(email(),{redirectTo:CALLBACK});if(error)throw error;
@@ -112,7 +123,7 @@ $('auth-form').onsubmit=event=>{event.preventDefault();if(!$('auth-form').report
  $('password').value='';$('password-again').value='';
  continueVipCheckout();
  });};
-$('resend').onclick=()=>{if(!validEmail())return;run(async()=>{const {error}=await client.auth.resend({type:'signup',email:email(),options:{emailRedirectTo:CALLBACK}});if(error)throw error;message('Ako račun čeka potvrdu, poslan je novi e-mail. Provjeri i Spam.');});};
+$('resend').onclick=()=>{if(!validEmail())return;run(async()=>{const {error}=await client.auth.resend({type:'signup',email:email(),options:{emailRedirectTo:signupCallback()}});if(error)throw error;message('Ako račun čeka potvrdu, poslan je novi e-mail. Provjeri i Spam.');});};
 $('logout').onclick=()=>run(async()=>{const {error}=await client.auth.signOut();if(error)throw error;user=null;passwordFlow=false;mode='login';message('Odjavljen/a si.');});
 async function init(){
  if(!window.supabase){message('Prijava se nije učitala. Provjeri internet i osvježi stranicu.',true);return;}
