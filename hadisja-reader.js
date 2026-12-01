@@ -1,7 +1,8 @@
 /* HADISJA: full-collection indexed reader. No changes to Quran, Tabari or APP design. */
 (()=>{'use strict';
 const ROOT=document.getElementById('hadisja-reader');if(!ROOT)return;
-const BASE='https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/';
+const HUB_EDITIONS = 'https://app.romano-islam.de/data/hadisja/izdanja/';
+const BASE = new URL(HUB_EDITIONS);
 const BOOKS=[['bukhari','Sahih Buhari'],['muslim','Sahih Muslim'],['abudawud','Sunen Ebu Davud'],['tirmidhi','Džami’ Tirmizi'],['ibnmajah','Sunen Ibn Madže'],['nawawi','40 Nevevijevih hadisa']];
 const LANGS=[['ara','Arapski izvornik'],['eng','English'],['tur','Türkçe'],['bos','Bosanski — naš prijevod']];
 // Only temporary display limits while an Arabic edition index is loading; not asserted as source totals.
@@ -238,7 +239,30 @@ function sync(){num.max=String(max());num.value=String(state.number);const finde
 function jump(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>max()){msg('Unesi broj hadisa od 1 do '+max()+'.');sync();return}
  state.number=n;sync();render()}
 function move(delta){jump(Math.max(1,Math.min(max(),state.number+delta)))}
-async function fetchJson(url){let last;for(const u of [url+'.min.json',url+'.json']){try{const r=await fetch(u);if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}catch(e){last=e}}throw last}
+const loadedEditions = new Map();
+const editionRequests = new Map();
+
+async function loadEdition(id) {
+ if(loadedEditions.has(id)){
+  const edition = loadedEditions.get(id);
+  loadedEditions.delete(id);
+  loadedEditions.set(id, edition);
+  return edition;
+ }
+ if(editionRequests.has(id))return editionRequests.get(id);
+ const request = (async()=>{
+  const response = await fetch(new URL(id+'.min.json', BASE));
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const edition = await response.json();
+  if(!Array.isArray(edition.hadiths))throw new Error('Nema tekstova u izdanju');
+  loadedEditions.set(id, edition);
+  if(loadedEditions.size>3)loadedEditions.delete(loadedEditions.keys().next().value);
+  return edition;
+ })();
+ editionRequests.set(id, request);
+ try{return await request}
+ finally{editionRequests.delete(id)}
+}
 function sectionItems(raw){
  const metadata=raw?.metadata||{};const names=metadata.sections||{};
  const details=metadata.section_details||metadata.sectionDetails||{};
@@ -271,7 +295,7 @@ async function loadChapters(language,book){
  if(chapterTitles.has(id)){if(state.book===book&&state.lang===language)updateChapters();return}
  if(chapterLoads.has(id))return chapterLoads.get(id);
  const task=(async()=>{try{
-  const raw=await fetchJson(BASE+id);const chapters=sectionItems(raw);chapterTitles.set(id,chapters);
+  const raw=await loadEdition(id);const chapters=sectionItems(raw);chapterTitles.set(id,chapters);
   if(state.book===book&&state.lang===language)updateChapters();
  }catch(e){if(state.book===book&&state.lang===language)msg('Naslovi poglavlja za odabrani jezik nisu dostupni; prikazan je izvorni naziv.');}
  finally{chapterLoads.delete(id)}})();chapterLoads.set(id,task);return task;
@@ -279,7 +303,7 @@ async function loadChapters(language,book){
 async function loadIndex(book){if(indices.has(book))return;
  try{
   // This edition index is used only for navigation; text of locked hadiths is never rendered.
-  const raw=await fetchJson(BASE+'ara-'+book);
+  const raw=await loadEdition('ara-'+book);
   const items=Array.isArray(raw.hadiths)?raw.hadiths:[];
   const numbers=items.map(x=>Number(x.hadithnumber)).filter(n=>Number.isInteger(n)&&n>0);
   if(!numbers.length)throw Error('Nema brojeva');
@@ -290,8 +314,8 @@ async function loadIndex(book){if(indices.has(book))return;
  }catch(e){if(state.book===book)msg('Numeracija nije učitana; privremeni opseg. Provjeri internet.');}
 }
 async function load(lang,book,number){const key=lang+'-'+book+'/'+number;if(cache.has(key))return cache.get(key);
- const raw=await fetchJson(BASE+lang+'-'+book+'/'+number);
- const item=Array.isArray(raw.hadiths)?raw.hadiths.find(x=>Number(x.hadithnumber)===number):raw.hadith||raw;
+ const edition=await loadEdition(lang+'-'+book);
+ const item=edition.hadiths.find(row=>Number(row.hadithnumber)===number);
  if(lang==='tur'&&book==='tirmidhi'&&item&&typeof item.text==='string'&&!item.text.trim()){
   return {text:'Turski prijevod za hadis '+number+' nije dostupan u izvornom izdanju.',number};
  }
@@ -533,7 +557,6 @@ searchPanel.append(searchLabel,searchForm,searchStatus,searchResults);
 const nav=$('hj-back')?.closest('.hj-nav');
 if(nav)nav.parentNode.insertBefore(searchPanel,nav);
 else ROOT.appendChild(searchPanel);
-const editionsCache=new Map();
 let requestId=0, matches=[], displayCount=30;
 const normalizeWords=(s)=>String(s??'').normalize('NFKC')
   .replace(/[\u064b-\u065f\u0670\u0640]/g,'').toLocaleLowerCase()
@@ -545,13 +568,7 @@ async function getSearchEdition(book,lang) {
      .filter(([key,value])=>key.startsWith(book+':')&&typeof value==='string')
      .map(([key,text])=>({hadithnumber:Number(key.slice(book.length+1)),text}));
  }
- if(editionsCache.has(id))return editionsCache.get(id);
- const raw=await fetchJson(BASE+id);
- if(!Array.isArray(raw.hadiths))throw new Error('Nema tekstova u izdanju');
- // Bounded cache: one large edition at a time.
- editionsCache.clear();
- editionsCache.set(id,raw.hadiths);
- return raw.hadiths;
+ return (await loadEdition(id)).hadiths;
 }
 function showSearchResults(){
  searchResults.replaceChildren();
