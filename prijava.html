@@ -58,18 +58,27 @@ const $=id=>document.getElementById(id);
 let client, mode='login', user=null, busy=false, passwordFlow=false;
 const initialHash=new URLSearchParams(location.hash.slice(1));
 const initialQuery=new URLSearchParams(location.search);
+const vipIntentKey='romano-vip-purchase-intent';
+if (initialQuery.get('biblioteka') === 'checkout') {
+ try { localStorage.setItem(vipIntentKey, String(Date.now())); } catch {}
+}
 function continueVipCheckout() {
+  let vipIntent = initialQuery.get('biblioteka') === 'checkout';
+  try {
+    const started = Number(localStorage.getItem(vipIntentKey));
+    vipIntent ||= started > 0 && Date.now() - started < 60 * 60 * 1000;
+  } catch {}
+  if (user && !user.is_anonymous && !passwordFlow && mode !== 'password' && vipIntent) {
+    try { localStorage.removeItem(vipIntentKey); } catch {}
+    location.replace('https://www.romano-islam.de/biblioteka-vip.html?kupovina=1');
+    return;
+  }
   if (user && !user.is_anonymous && !passwordFlow && mode !== 'password' && new URLSearchParams(location.search).get('egani') === 'checkout') {
-    const returnPage = new URL('taberi/tabarija.html', location.href);
-    returnPage.search = new URLSearchParams({section: 'historia', book: 'el-egani-tom-1', page: '21', egani_checkout: '1'});
-    location.replace(returnPage.href);
+    location.replace('https://www.romano-islam.de/biblioteka-vip.html?kupovina=1');
     return;
   }
  if (!user || passwordFlow || mode === 'password' || initialQuery.get('vip') !== 'checkout') return;
- const returnPage = new URL('hadisja.html', location.href);
- returnPage.searchParams.set('vip', 'checkout');
- returnPage.hash = 'hadis';
- location.replace(returnPage.href);
+ location.replace('https://www.romano-islam.de/biblioteka-vip.html?kupovina=1');
 }
 
 const callbackType=initialHash.get('type');
