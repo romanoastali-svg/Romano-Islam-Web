@@ -105,19 +105,8 @@ function protectReaderText(element) {
     }
     if (page.locked) {
       const notice = document.createElement('p');
-      notice.textContent = isEgani(active)
-        ? 'Prvih 20 stranica možeš čitati besplatno. Za nastavak otključaj knjigu.'
-        : 'Ova stranica je dostupna uz VIP pristup.';
-      paper.append(notice);
-      if (isEgani(active)) {
-        const unlock = button('Otključaj Kitab el-Egani', () => eganiCheckout(unlock, notice));
-        paper.append(unlock);
-        if (params.get('egani_checkout') === '1') {
-          params.delete('egani_checkout');
-          history.replaceState(history.state, '', eganiPage(page.number));
-          void eganiCheckout(unlock, notice);
-        }
-      }
+      notice.textContent = 'Ova stranica je dostupna uz VIP pristup.';
+      paper.append(notice, window.RomanoVipLibrary.action());
       frame.scrollTop = 0;
       return;
     }
@@ -152,103 +141,20 @@ function protectReaderText(element) {
     return item;
   }
 
-  let vipClientPromise;
-  function vipClient() {
-    if (!vipClientPromise) vipClientPromise = (async () => {
-      if (!window.supabase?.createClient) {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-          script.onload = resolve;
-          script.onerror = reject;
-          document.head.append(script);
-        });
-      }
-      const client = window.supabase.createClient(
-        'https://tvrssnhqmcthptusyynk.supabase.co',
-        'sb_publishable_Z7qgxUiOmOzWMOltfs86EQ_YmHPmGBt',
-        {auth: {detectSessionInUrl: false}}
-      );
-      client.auth.onAuthStateChange(event => {
-        if (event === 'SIGNED_OUT' && active) {
-          ++load;
-          pages = [];
-          search.replaceChildren();
-          message('Učitavanje knjige…');
-          setTimeout(() => open(active), 0);
-        }
-      });
-      return client;
-    })().catch(error => { vipClientPromise = undefined; throw error; });
-    return vipClientPromise;
-  }
+  const vip = window.RomanoVipLibrary;
+  const vipSections = new Set(['historia', 'tabari', 'tefsirja']);
 
-  async function loadVipPages(entry, from) {
-    const client = await vipClient();
-    const {data: sessionData, error: sessionError} = await client.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (!sessionData.session) return new Map();
-    const {data, error} = await client.rpc('romano_library_book', {
-      p_section: entry.section, p_book: entry.id
+  void vip.client().then(client => {
+    client.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT' && active) {
+        ++load;
+        pages = [];
+        search.replaceChildren();
+        message('Učitavanje knjige…');
+        setTimeout(() => open(active), 0);
+      }
     });
-    if (error) throw error;
-    return new Map((data || []).filter(page => page.number >= from).map(page => [page.number, page]));
-  }
-
-  function isEgani(entry) {
-    return entry.section === 'historia' && entry.id === 'el-egani-tom-1';
-  }
-
-  function eganiPage(page = 21) {
-    const url = new URL(location.href);
-    url.search = new URLSearchParams({section: 'historia', book: 'el-egani-tom-1', page});
-    return url;
-  }
-
-  async function eganiCheckout(control, notice) {
-    control.disabled = true;
-    try {
-      const client = await vipClient();
-      const {data, error} = await client.auth.getSession();
-      if (error) throw error;
-      if (!data.session || data.session.user.is_anonymous) {
-        const login = new URL('../prijava.html', location.href);
-        login.searchParams.set('egani', 'checkout');
-        location.assign(login.href);
-        return;
-      }
-      const {data: checkout, error: checkoutError} = await client.functions.invoke(
-        'romano-egani-checkout', {body: {action: 'checkout'}});
-      if (checkoutError) throw checkoutError;
-      if (checkout?.purchased) {
-        await open(active);
-        return;
-      }
-      if (new URL(checkout.url).origin !== 'https://checkout.stripe.com') throw new Error('Stripe');
-      location.assign(checkout.url);
-    } catch {
-      notice.textContent = 'Uplata trenutno nije dostupna. Pokušaj ponovo kasnije.';
-    } finally {
-      control.disabled = false;
-    }
-  }
-
-  async function eganiLockedPages() {
-    const client = await vipClient();
-    const {data, error} = await client.auth.getSession();
-    if (error || !data.session || data.session.user.is_anonymous) return new Map();
-
-    const checkoutSession = params.get('egani_session');
-    if (checkoutSession) {
-      const {error: confirmationError} = await client.functions.invoke('romano-egani-checkout', {
-        body: {action: 'confirm', session: checkoutSession}
-      });
-      if (!confirmationError) history.replaceState(history.state, '', eganiPage());
-    }
-    const {data: paid, error: paidError} = await client.rpc('romano_egani_pages');
-    if (paidError) throw paidError;
-    return new Map(paid.map(page => [page.number, page]));
-  }
+  }).catch(() => {});
 
   async function open(entry, useRequestedPage = false) {
     const ticket = ++load;
@@ -263,25 +169,25 @@ function protectReaderText(element) {
     try {
       const data = await RomanoData.book(entry, catalogSource);
       if (ticket !== load) return;
-      if (isEgani(entry)) {
-        const paid = await eganiLockedPages().catch(() => new Map());
+      if (vipSections.has(entry.section)) {
+        const supplied = await vip.rpc('romano_vip_biblioteka_stranice', {
+          p_section: entry.section, p_book: entry.id
+        }).catch(() => []);
         if (ticket !== load) return;
-        const lastPreview = data.pages.at(-1).number;
-        if (lastPreview !== 20 || !Number.isSafeInteger(data.lastPage) || data.lastPage < lastPreview) {
-          throw new Error('Neispravan pregled knjige');
-        }
-        pages = data.pages.slice();
-        for (let number = lastPreview + 1; number <= data.lastPage; number++) {
-          pages.push(paid.get(number) ?? {number, content: {}, locked: true});
-        }
+        const privatePages = new Map((supplied || []).map(page => [page.number, page]));
+        const publicPages = new Map(data.pages.map(page => [page.number, page]));
+        const lastPage = Math.max(data.pages.at(-1).number, data.lastPage || 0);
+        const numbers = new Set(publicPages.keys());
+        for (let number = data.pages.at(-1).number + 1; number <= lastPage; number++) numbers.add(number);
+        pages = [...numbers].sort((a,b) => a-b).map(number => {
+          const preview = publicPages.get(number);
+          if (privatePages.has(number)) return privatePages.get(number);
+          if (number <= vip.previewPages && preview && !(entry.section === 'tabari' && number === 20)) return preview;
+          if (number <= vip.previewPages) return {number, title: preview?.title, content: {}};
+          return {number, title: preview?.title, content: {}, locked: true};
+        });
       } else {
-        const vipFrom = entry.vipFrom ?? (entry.section === 'tabari' && entry.id === 'tom-1' ? 20 : Infinity);
-        const vipPages = Number.isFinite(vipFrom)
-          ? await loadVipPages(entry, vipFrom).catch(() => new Map())
-          : new Map();
-        if (ticket !== load) return;
-        pages = data.pages.map(page => page.number < vipFrom ? page :
-          vipPages.get(page.number) ?? {number: page.number, title: page.title, content: {}, locked: true});
+        pages = data.pages;
       }
       const last = pages.at(-1).number;
       $('ri-history-contents').querySelector('summary').textContent = 'Sadržaj · ' + pages[0].number + '–' + last;
