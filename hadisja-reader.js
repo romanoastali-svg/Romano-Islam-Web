@@ -423,6 +423,10 @@ const finder=$('hj-find-number');function findNumber(){jump(finder.value)}
 $('hj-find-button')?.addEventListener('click',findNumber);finder?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();findNumber()}});
 const unlock = window.RomanoVipLibrary.action('hj-lang');
 unlock.id = 'hj-unlock';
+for (const node of document.querySelectorAll('.hj-intro, #hj-lock > p:not(.hj-note)')) {
+  node.textContent = node.textContent.replace(/\b10\b/g, '20');
+}
+
 unlock.hidden = true;
 $('hj-unlock')?.remove();
 $('hj-lock').append(unlock);
