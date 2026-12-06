@@ -35,6 +35,9 @@
     const link = document.createElement('a');
     link.textContent = web ? 'Otključaj cijelu biblioteku' : 'Prijavi se';
     if (className) link.className = className;
+    link.style.setProperty('background', '#e1c47f', 'important');
+    link.style.setProperty('color', '#102c26', 'important');
+    link.style.setProperty('border-color', '#b9954d', 'important');
     if (web) {
       link.href = 'https://www.romano-islam.de/biblioteka-vip.html?kupovina=1';
     } else {
