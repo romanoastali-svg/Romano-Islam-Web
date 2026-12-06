@@ -32,7 +32,7 @@ function protectReaderText(element) {
 }
   protectReaderText(paper);
   const params = new URLSearchParams(location.search);
-  const requestedSection = params.get('section');
+  const requestedSection = params.get('section') || (params.get('book')?.startsWith('el-egani-') ? 'historia' : 'tabari');
   const storage = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, val) { try { localStorage.setItem(key, val); } catch {} },
@@ -258,7 +258,7 @@ function protectReaderText(element) {
   RomanoData.catalog().then(snapshot => {
     catalogSource = snapshot.source;
     const entries = snapshot.data.books.filter(entry => entry.kind === 'book' &&
-      (requestedSection ? entry.section === requestedSection : entry.section === 'historia' || entry.section === 'tabari'));
+      entry.section === requestedSection && (requestedSection !== 'historia' || entry.id.startsWith('el-egani-')));
     if (!entries.length) {
       message('U ovoj rubrici trenutno nema knjiga.');
       return;
@@ -271,7 +271,15 @@ function protectReaderText(element) {
       (!params.has('section') || entry.section === params.get('section')));
     const selected = wanted || entries.find(entry => entry.section === 'tabari' && entry.id === 'tom-1') || entries[0];
     entries.forEach((entry, i) => bookSelect.add(new Option(entry.title, String(i))));
-    bookSelect.hidden = entries.length < 2;
+    const total = requestedSection === 'tabari' ? 11 : requestedSection === 'historia' ? 30 : 0;
+    const prefix = requestedSection === 'tabari' ? 'tom-' : 'el-egani-tom-';
+    for (let n = 1; n <= total; n++) {
+      if (entries.some(entry => entry.id === prefix + n)) continue;
+      const option = new Option('Tom ' + n + ' – sadržaj još nije dodat', '');
+      option.disabled = true;
+      bookSelect.add(option);
+    }
+    bookSelect.hidden = entries.length < 2 && !total;
     bookSelect.value = String(entries.indexOf(selected));
     bookSelect.onchange = () => open(entries[Number(bookSelect.value)]);
     return open(selected, true);
