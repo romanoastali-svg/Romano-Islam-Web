@@ -88,6 +88,7 @@
 #enc-reader .hj-nav button:disabled{opacity:.55;cursor:default}
 #enc-reader .hj-nav{flex-wrap:wrap}
 </style>
+<script src="assets/romano-vip-library.js" defer></script>
 <script src="https://www.romano-islam.de/assets/romano-data.js" defer></script>
 </head>
 <body>
@@ -106,6 +107,7 @@
 </nav>
 <main class="web-main">
   <h1>Enciklopedia Hadisja</h1>
+<p><a href="https://www.romano-islam.de/biblioteka-vip.html?kupovina=1">Otključaj cijelu biblioteku</a></p>
   <div id="hadisja-reader">
     <div id="enc-reader">
       <div class="hj-controls">
@@ -161,6 +163,7 @@ let entries = [];
 let matches = [];
 let selected = 0;
 let fontSize = 20;
+let loadVersion = 0;
 const children = new Map();
 const scope = new Map();
 
@@ -217,11 +220,16 @@ function render() {
     return;
   }
   choices.selectedIndex = selected;
-  const { row } = matches[selected];
+  const { row, locked } = matches[selected];
   number.value = row.id;
   status.textContent = (selected + 1).toLocaleString('bs') + ' od ' + matches.length.toLocaleString('bs') +
     ' · Broj zapisa ' + row.id;
   text(article, 'h2', row.title);
+  if (locked) {
+    text(article, 'p', 'Prvih 20 zapisa dostupno je za besplatno čitanje.');
+    article.append(window.RomanoVipLibrary.action());
+    return;
+  }
   field(article, 'Bosanski prijevod', row.hadith_text);
   field(article, 'Objašnjenje', row.explanation);
   field(article, 'Pouke', row.benefits);
@@ -253,10 +261,15 @@ function filter() {
 }
 
 async function load() {
+  const version = ++loadVersion;
   try {
     const { datasets: data } = await window.RomanoData.externalJSON(hub);
     if (!Array.isArray(data.entries) || !data.entries.length || !Array.isArray(data.categories))
       throw new Error('Nedostaju zapisi ili teme.');
+    const privateRows = await window.RomanoVipLibrary.rpc('romano_vip_enciklopedia').catch(() => null);
+    if (version !== loadVersion) return;
+    children.clear();
+    scope.clear();
     for (const category of data.categories) {
       const siblings = children.get(category.parentId) || [];
       siblings.push(category);
@@ -266,15 +279,22 @@ async function load() {
       ...(children.get(0) || []).map(category => new Option(category.title, category.id)));
     topic.disabled = false;
     updateChapters();
-    entries = data.entries.map(row => ({
-      row,
-      index: fold([row.title, row.hadith_text, row.explanation, row.benefits, row.takhrij].join(' ')),
-    }));
+    const paid = new Map((privateRows || []).map(row => [String(row.id), row]));
+    entries = data.entries.map((preview, position) => {
+      const row = position < window.RomanoVipLibrary.previewPages
+        ? preview : paid.get(String(preview.id));
+      const visible = row || {id: preview.id, title: preview.title, categoryIds: preview.categoryIds};
+      return {
+        row: visible,
+        locked: !row,
+        index: fold([visible.title, visible.hadith_text, visible.explanation, visible.benefits, visible.takhrij].join(' '))
+      };
+    });
     search.disabled = false;
     number.disabled = false;
     filter();
   } catch {
-    status.textContent = 'Enciklopedija trenutno nije dostupna iz Romano Islam Huba.';
+    if (version === loadVersion) status.textContent = 'Enciklopedija trenutno nije dostupna iz Romano Islam Huba.';
   }
 }
 
@@ -285,7 +305,7 @@ search.addEventListener('input', filter);
 function jumpToNumber() {
   const id = number.value;
   if (!id) return;
-  const index = matches.findIndex(({ row }) => row.id === id);
+  const index = matches.findIndex(({ row }) => String(row.id) === id);
   if (index < 0) {
     status.textContent = 'Taj broj nije u trenutnom izboru.';
     return;
@@ -303,7 +323,20 @@ document.querySelector('#enc-larger').addEventListener('click', () => resize(2))
 document.querySelector('#enc-smaller').addEventListener('click', () => resize(-2));
 previous.addEventListener('click', () => { if (selected > 0) { selected--; render(); } });
 next.addEventListener('click', () => { if (selected < matches.length - 1) { selected++; render(); } });
-window.addEventListener('DOMContentLoaded', load);
+window.addEventListener('DOMContentLoaded', () => {
+  void load();
+  void window.RomanoVipLibrary.client().then(client => {
+    client.auth.onAuthStateChange(event => {
+      if (event !== 'SIGNED_OUT') return;
+      ++loadVersion;
+      entries = [];
+      matches = [];
+      selected = 0;
+      filter();
+      setTimeout(load, 0);
+    });
+  }).catch(() => {});
+});
 </script>
 </body>
 </html>
