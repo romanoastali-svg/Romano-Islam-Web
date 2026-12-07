@@ -90,7 +90,12 @@
 </style>
 <script src="assets/romano-vip-library.js" defer></script>
 <script src="https://www.romano-islam.de/assets/romano-data.js" defer></script>
-</head>
+<style id="ri-enc-local-fixes">
+.enc-vip-link,.enc-vip-link:visited{color:#e1c47f!important}
+#enc-reader .enc-page-nav{justify-content:flex-start;align-items:center;gap:8px;margin:12px 0}
+#enc-reader .enc-page-nav button{flex:0 0 auto;min-width:44px}
+#enc-reader .enc-page-nav #enc-status{margin:0;flex:0 1 auto}
+</style></head>
 <body>
 <header class="web-hero">
   <a class="web-quran" href="enciklopedia.html" aria-label="Enciklopedia Hadisja">
@@ -107,7 +112,7 @@
 </nav>
 <main class="web-main">
   <h1>Enciklopedia Hadisja</h1>
-<p><a href="https://www.romano-islam.de/biblioteka-vip.html?kupovina=1">Otključaj cijelu biblioteku</a></p>
+<p><a class="enc-vip-link" href="https://www.romano-islam.de/biblioteka-vip.html?kupovina=1">Otključaj cijelu biblioteku</a></p>
   <div id="hadisja-reader">
     <div id="enc-reader">
       <div class="hj-controls">
@@ -128,12 +133,12 @@
         <button id="enc-larger" type="button" aria-label="A+ Povećaj slova">A+</button>
         <button id="enc-smaller" type="button" aria-label="A− Smanji slova">A−</button>
       </div>
-      <p class="hj-status" id="enc-status" role="status" aria-live="polite">Učitavam enciklopediju iz Romano Islam Huba…</p>
-      <article id="enc-text" class="hj-text" aria-label="Tekst hadisa"></article>
-      <div class="hj-nav">
-        <button id="enc-prev" type="button" disabled>← Palal</button>
-        <button id="enc-next" type="button" disabled>Anglal →</button>
+      <div class="hj-nav enc-page-nav">
+        <button id="enc-prev" type="button" aria-label="Palal" disabled>←</button>
+        <p class="hj-status" id="enc-status" role="status" aria-live="polite">Učitavam enciklopediju iz Romano Islam Huba…</p>
+        <button id="enc-next" type="button" aria-label="Anglal" disabled>→</button>
       </div>
+      <article id="enc-text" class="hj-text" aria-label="Tekst hadisa"></article>
       <div class="hj-controls enc-topics">
         <div>
           <label for="enc-search">Rode · Pretraga po riječima</label>
