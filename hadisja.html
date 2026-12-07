@@ -14,7 +14,7 @@
 document.addEventListener('DOMContentLoaded',function(){
 const root=document.getElementById('hadisja-reader'),book=document.getElementById('hj-book'),toc=document.getElementById('web-toc'),toggle=document.getElementById('web-sadrzaj');
 function activate(id){document.getElementById(id)?.click();}
-document.getElementById('web-palal').addEventListener('click',()=>activate('hj-back'));
+document.getElementById('web-palal').addEventListener('click',()=>{location.href='index.html';});
 document.getElementById('web-rode').addEventListener('click',()=>{const field=document.getElementById('hj-find-number');field?.scrollIntoView({behavior:'smooth',block:'center'});field?.focus();});
 document.getElementById('web-rode-lafja').addEventListener('click',()=>window.HADISJA_OTVORI_PRETRAGU?.());
 toggle.addEventListener('click',()=>{toc.hidden=!toc.hidden;toggle.setAttribute('aria-expanded',String(!toc.hidden));});
